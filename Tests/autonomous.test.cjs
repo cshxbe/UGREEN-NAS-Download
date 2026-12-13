@@ -1,8 +1,8 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
-function setup(initial={},reply=()=>({ok:true,message:'accepté'})){
+function setup(initial={},reply=()=>({ok:true,message:'accepté'}),timers={setTimeout,clearTimeout}){
  let handler,installed,startup,alarmHandler,contextHandler;const calls=[],scripts=[],alarms=[],menus=[],feedback=[],state={enabled:true,...initial};
  const browser={scripting:{executeScript:async args=>scripts.push(args)},contextMenus:{removeAll:async()=>{},create:item=>{menus.push(item);return item.id;},onClicked:{addListener:f=>contextHandler=f}},browserAction:{setBadgeText:async()=>{}},tabs:{sendMessage:async(...args)=>feedback.push(args)},runtime:{getURL:p=>'safari-web-extension://TEST/'+p,onMessage:{addListener:f=>handler=f},onInstalled:{addListener:f=>installed=f},onStartup:{addListener:f=>startup=f},openOptionsPage:async()=>calls.push('options'),sendNativeMessage:async(app,payload)=>{calls.push(payload);return reply(payload);}},storage:{local:{get:async()=>state,set:async value=>Object.assign(state,value)}},alarms:{get:async()=>undefined,create:(...a)=>alarms.push(a),clear:async name=>alarms.push(['clear',name]),onAlarm:{addListener:f=>alarmHandler=f}}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../Extension/background.js'),'utf8'),{browser,URL});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../Extension/background.js'),'utf8'),{browser,URL,...timers});
  return{handler,calls,scripts,state,alarms,menus,feedback,context:(info,tab={id:1})=>contextHandler(info,tab),installed:args=>installed(args),startup:()=>startup(),alarm:args=>alarmHandler(args)};
 }
 test('une page ne peut pas configurer le compte NAS',async()=>{const h=setup();await h.handler({kind:'nativeOptions',payload:{command:'configure',password:'FAKE'}},{url:'https://example.com',tab:{id:1}});assert.equal(h.calls.length,0);});
@@ -103,4 +103,44 @@ test('site torrent bloqué : expiration et nouvel essai possibles',async()=>{
  await new Promise(resolve=>setImmediate(resolve));
  assert.match(alerts[0],/20 secondes/);click();assert.equal(fetches,2);timers[1].fn();
  await new Promise(resolve=>setImmediate(resolve));
+});
+
+function fakeClock(){
+ let id=0;const entries=new Map();
+ return{setTimeout:(fn,ms)=>{entries.set(++id,{fn,ms});return id;},clearTimeout:id=>entries.delete(id),fire:ms=>{const entry=[...entries].find(([,v])=>v.ms===ms);assert.ok(entry,`timer ${ms}`);entries.delete(entry[0]);entry[1].fn();}};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const popup={url:'safari-web-extension://TEST/popup.html'};
+test('réponse native perdue : libère la file et ignore une réponse tardive',async()=>{
+ const clock=fakeClock();let late;let reads=0;
+ const h=setup({},()=>++reads===1?new Promise(resolve=>late=resolve):{ok:true,downloads:[]},clock);
+ const first=h.handler({kind:'listDownloads'},popup);await tick();
+ clock.fire(35000);assert.equal((await first).ok,false);
+ const next=await h.handler({kind:'listDownloads'},popup);assert.equal(next.ok,true);
+ late({ok:true,downloads:[{name:'stale'}]});await tick();
+ assert.equal((await h.handler({kind:'listDownloads'},popup)).ok,true);
+});
+test('envoi sans réponse : libère sending sans répéter la mutation',async()=>{
+ const clock=fakeClock();let writes=0;
+ const h=setup({},message=>message.command==='sendDownload'?(writes++,new Promise(()=>{})):{ok:true,downloads:[]},clock);
+ const first=h.handler({kind:'sendLink',link:'https://example.com/file.zip'},popup);await tick();
+ clock.fire(90000);assert.equal((await first).ok,false);assert.equal(writes,1);
+ assert.equal((await h.handler({kind:'listDownloads'},popup)).ok,true);assert.equal(writes,1);
+});
+test('une action manuelle passe avant les alarmes encore en attente',async()=>{
+ let release;const h=setup({downloadNotifications:true},message=>message.command==='downloads'?new Promise(resolve=>release=resolve):{ok:true});
+ const active=h.handler({kind:'listDownloads'},popup);await tick();
+ const monitor=h.alarm({name:'nas-downloads'});const names=h.alarm({name:'nas-filenames'});await tick();
+ const send=h.handler({kind:'sendLink',link:'https://example.com/file.zip'},popup);await tick();
+ release({ok:true,downloads:[]});await Promise.all([active,monitor,names,send]);
+ assert.equal(h.calls[1].command,'sendDownload');
+});
+test('travail expiré dans la file : ne part jamais au NAS',async()=>{
+ const clock=fakeClock();let release;const h=setup({},()=>new Promise(resolve=>release=resolve),clock);
+ const active=h.handler({kind:'listDownloads'},popup);await tick();
+ const pending=h.alarm({name:'nas-filenames'});await tick();clock.fire(30000);await pending;
+ release({ok:true,downloads:[]});await active;assert.equal(h.calls.length,1);
+});
+test('un démarrage à froid restaure aussi le maintien de session',async()=>{
+ const h=setup();await tick();assert.ok(h.alarms.some(a=>a[0]==='nas-session'));
 });

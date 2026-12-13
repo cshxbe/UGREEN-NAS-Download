@@ -1,5 +1,10 @@
+// Release UI controls even when Safari never replies. Never automatically resend a download.
+const runtimeCall=message=>new Promise((resolve,reject)=>{
+ const timer=setTimeout(()=>reject(new Error(browser.i18n?.getMessage("ui_eb93e7cae9e6")||"Délai de connexion au NAS dépassé. Vérifiez les tâches avant de réessayer.")),message.kind==="listDownloads"?65000:185000);
+ browser.runtime.sendMessage(message).then(resolve,reject).finally(()=>clearTimeout(timer));
+});
 const $=id=>document.getElementById(id);
-const call=payload=>browser.runtime.sendMessage({kind:"nativeOptions",payload});
+const call=payload=>runtimeCall({kind:"nativeOptions",payload});
 let candidate=null;
 function reset(){candidate=null;$("trust").checked=false;$("trust").disabled=true;$("save").disabled=true;$("fingerprint").textContent="";}
 $("address").addEventListener("input",reset);
@@ -14,7 +19,7 @@ browser.storage.local.get("downloadNotifications").then(s=>{notificationsEnabled
 $("notify").addEventListener("change",async()=>{
  const enabled=$("notify").checked;$("notify").disabled=true;$("notification-status").textContent="";
  try {
-  const r=await browser.runtime.sendMessage({kind:"setDownloadNotifications",enabled});
+  const r=await runtimeCall({kind:"setDownloadNotifications",enabled});
   if(!r?.ok)throw new Error(r?.error||(browser.i18n?.getMessage("ui_c1486275c837")||"Modification impossible."));
   notificationsEnabled=enabled;
  }catch(e){$("notify").checked=notificationsEnabled;$("notification-status").textContent=e.message;}

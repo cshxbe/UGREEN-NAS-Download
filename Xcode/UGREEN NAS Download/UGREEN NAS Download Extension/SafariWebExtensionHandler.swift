@@ -30,7 +30,7 @@ private enum DownloadNotifications {
         }
     }
 }
-private enum ClientError: Error { case message(String); case expired }
+private enum ClientError: Error { case message(String); case loginRejected(String); case expired }
 private func fail(_ message: String) -> ClientError { .message(message) }
 private func endpoint(_ raw: String) throws -> URL {
     guard let c = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), c.scheme == "https", let host = c.host, !host.isEmpty, c.user == nil, c.password == nil, c.query == nil, c.fragment == nil, c.path.isEmpty || c.path == "/", let url = c.url else { throw fail(L("ui_f5addc7b5c24", "Utilisez une adresse HTTPS complète, avec son port, sans chemin ni identifiants.")) }
@@ -67,8 +67,8 @@ private enum Vault {
 private final class Transport {
     let host:String; let pin:String?; var observed:String?
     init(host:String,pin:String?) { self.host=host;self.pin=pin }
-    func perform(_ request:URLRequest) async throws -> (Data,HTTPURLResponse) {
-        let result = try await WebRequest.run(request,host:host,pin:pin)
+    func perform(_ request:URLRequest,timeout:TimeInterval=12) async throws -> (Data,HTTPURLResponse) {
+        let result = try await WebRequest.run(request,host:host,pin:pin,timeout:timeout)
         observed=result.2
         return (result.0,result.1)
     }
@@ -81,9 +81,11 @@ private final class Transport {
     private let request:URLRequest; private let host:String; private let pin:String?
     private var observed:String?; private var response:HTTPURLResponse?
     private init(_ request:URLRequest,host:String,pin:String?) {self.request=request;self.host=host;self.pin=pin}
-    static func run(_ request:URLRequest,host:String,pin:String?) async throws -> (Data,HTTPURLResponse,String?) {
+    static func run(_ request:URLRequest,host:String,pin:String?,timeout:TimeInterval=12) async throws -> (Data,HTTPURLResponse,String?) {
         let operation=WebRequest(request,host:host,pin:pin)
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await withTaskCancellationHandler(operation: {
+          try Task.checkCancellation()
+          return try await withCheckedThrowingContinuation { continuation in
             operation.continuation=continuation
             let configuration=WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
@@ -92,11 +94,14 @@ private final class Transport {
             operation.view=view;view.navigationDelegate=operation
             // The timeout retains the operation until its single completion.
             operation.timeout=Task { @MainActor in
-                try? await Task.sleep(nanoseconds:35_000_000_000)
+                try? await Task.sleep(nanoseconds:UInt64(max(0.01,timeout)*1_000_000_000))
                 if !Task.isCancelled {operation.finish(.failure(URLError(.timedOut)))}
             }
             view.load(request)
-        }
+          }
+        }, onCancel: {
+            Task { @MainActor in operation.finish(.failure(CancellationError())) }
+        })
     }
     private func finish(_ result:Result<(Data,HTTPURLResponse,String?),Error>) {
         guard let continuation=continuation else {return}
@@ -466,9 +471,33 @@ private func matchesLabelJob(_ row:[String:Any],_ job:LabelJob)->Bool {
     guard !id.isEmpty,!job.previousIDs.contains(id),sourceDigest(row["download_url"] as? String ?? "")==job.sourceHash,nasSaveDirectory(row["save_dir"] as? String ?? "")==job.directory else{return false}
     return job.taskID==nil || job.taskID==id
 }
+private struct ConnectionBudget {
+    private let deadline:TimeInterval
+    init(seconds:TimeInterval) {deadline=ProcessInfo.processInfo.systemUptime+seconds}
+    func remaining() throws -> TimeInterval {
+        try Task.checkCancellation()
+        let seconds=deadline-ProcessInfo.processInfo.systemUptime
+        guard seconds>0 else {throw URLError(.timedOut)}
+        return seconds
+    }
+}
 private actor NAS {
     static let shared=NAS()
+    private let loadAccount:(String)throws->Account?
+    private let saveAccount:(Account,String)throws->Void
+    private let performRequest:(URLRequest,String,String,TimeInterval)async throws->(Data,HTTPURLResponse)
+    private let operationLimit:TimeInterval?
+    init(loadAccount:@escaping(String)throws->Account?=Vault.read,
+         saveAccount:@escaping(Account,String)throws->Void=Vault.write,
+         operationLimit:TimeInterval?=nil,
+         performRequest:@escaping(URLRequest,String,String,TimeInterval)async throws->(Data,HTTPURLResponse)={request,host,pin,timeout in
+             try await Transport(host:host,pin:pin).perform(request,timeout:timeout)
+         }) {
+        self.loadAccount=loadAccount;self.saveAccount=saveAccount
+        self.operationLimit=operationLimit;self.performRequest=performRequest
+    }
     private var busy=false
+    private var budget:ConnectionBudget?
     private var taskNames:[String:String]=[:]
     private let pendingPrefix="ugreen.pendingCertificate."
     private var lastFailedLogin:[String:Date]=[:]
@@ -478,14 +507,29 @@ private actor NAS {
             UserDefaults.standard.set(false,forKey:"ugreen.notificationsEnabled."+profile)
             return ["ok":true]
         }
+        if m["command"] as? String == "enableNotifications" {
+                let allowed=(try? await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])) ?? false
+                if allowed {UserDefaults.standard.set(true,forKey:"ugreen.notificationsEnabled."+profile)}
+                if allowed,let a=try? loadAccount(profile) {
+                    // Start with a fresh baseline after enabling; no alerts for events during the pause.
+                    let snapshot="ugreen.downloadSnapshot."+profile+"|"+a.address+"|"+a.username
+                    UserDefaults.standard.removeObject(forKey:snapshot)
+                    UserDefaults.standard.removeObject(forKey:snapshot+".pending")
+                    UserDefaults.standard.removeObject(forKey:snapshot+".completed")
+                }
+                return ["ok":allowed,"error":allowed ? "" : L("ui_6b7a96d5703e", "Autorisez les notifications dans Réglages Système → Notifications.")]
+        }
         guard !busy else {return ["ok":false,"busy":true,"error":L("ui_89450dc3c8e2", "Une opération NAS est déjà en cours.")]}
-        busy=true;defer{busy=false}
+        busy=true
+        let command=m["command"] as? String ?? ""
+        budget=ConnectionBudget(seconds:operationLimit ?? (command=="downloads" ? 20 : ["heartbeat","monitorDownloads","labelDownloads"].contains(command) ? 25 : 55))
+        defer{busy=false;budget=nil}
         do {
             switch m["command"] as? String {
             case "discover":
                 return ["ok":true,"devices":try await discoverNAS()]
             case "status":
-                guard let a=try Vault.read(profile) else {return ["ok":true,"configured":false]}
+                guard let a=try loadAccount(profile) else {return ["ok":true,"configured":false]}
                 return ["ok":true,"configured":true,"address":a.address,"username":a.username,"saveDir":a.saveDir,"fingerprint":a.fingerprint]
             case "probe":
                 let u=try endpoint(m["address"] as? String ?? "")
@@ -501,39 +545,31 @@ private actor NAS {
                 guard let id=m["candidate"] as? String,let candidate=UserDefaults.standard.dictionary(forKey:pendingPrefix+profile),candidate["id"] as? String==id,candidate["address"] as? String==u.absoluteString,let pin=candidate["pin"] as? String,let date=candidate["date"] as? Date,Date().timeIntervalSince(date)<300 else {throw fail(L("ui_094557fca057", "Vérifiez de nouveau le certificat avant d’enregistrer le compte."))}
                 UserDefaults.standard.removeObject(forKey:pendingPrefix+profile)
                 let user=(m["username"] as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
-                let old=try Vault.read(profile)
+                let old=try loadAccount(profile)
                 var password=m["password"] as? String ?? ""
                 if password.isEmpty,let old=old,old.address==u.absoluteString,old.username==user {password=old.password}
                 let dir=m["saveDir"] as? String ?? ""
                 guard !user.isEmpty,!password.isEmpty,dir.hasPrefix("/"),dir.count<2048,!dir.contains(where:{$0.isNewline || $0=="\0"}) else {throw fail(L("ui_7143f9a88e8f", "Identifiants ou dossier de destination incomplets."))}
                 var a=Account(address:u.absoluteString,username:user,password:password,fingerprint:pin,saveDir:dir,clientID:old?.clientID ?? UUID().uuidString,token:nil,authType:nil)
-                try await login(&a,profile:profile,otp:m["otp"] as? String ?? "",trustDevice:m["trustDevice"] as? Bool ?? false);try Vault.write(a,profile)
+                try await login(&a,profile:profile,otp:m["otp"] as? String ?? "",trustDevice:m["trustDevice"] as? Bool ?? false);try saveAccount(a,profile)
                 return ["ok":true,"message":L("ui_d82863a8cab7", "Connexion réussie. Identifiants et session enregistrés dans le Trousseau.")]
-            case "forget":if let a=try Vault.read(profile){UserDefaults.standard.removeObject(forKey:labelKey(a,profile:profile))};try Vault.remove(profile);return ["ok":true]
+            case "forget":if let a=try loadAccount(profile){UserDefaults.standard.removeObject(forKey:labelKey(a,profile:profile))};try Vault.remove(profile);return ["ok":true]
             case "labelDownloads":
-                guard var a=try Vault.read(profile),!readLabelJobs(a,profile:profile).isEmpty else{return ["ok":true]}
+                guard var a=try loadAccount(profile),!readLabelJobs(a,profile:profile).isEmpty else{return ["ok":true]}
                 if a.token==nil {try await login(&a,profile:profile)}
                 try await repairLabels(&a,profile:profile)
                 return ["ok":true]
             case "heartbeat":
-                guard let a=try Vault.read(profile),a.token != nil else {return ["ok":true]}
-                do {_ = try await request(a,"GET","ugreen/v1/verify/heartbeat");return ["ok":true]} catch {return ["ok":false,"error":L("ui_4bb0c308d018", "Session à renouveler lors du prochain envoi.")]}
-            case "enableNotifications":
-                let allowed=try await UNUserNotificationCenter.current().requestAuthorization(options:[.alert,.sound])
-                if allowed {UserDefaults.standard.set(true,forKey:"ugreen.notificationsEnabled."+profile)}
-                if allowed,let a=try Vault.read(profile) {
-                    // Start with a fresh baseline after enabling; no alerts for events during the pause.
-                    let snapshot="ugreen.downloadSnapshot."+profile+"|"+a.address+"|"+a.username
-                    UserDefaults.standard.removeObject(forKey:snapshot)
-                    UserDefaults.standard.removeObject(forKey:snapshot+".pending")
-                    UserDefaults.standard.removeObject(forKey:snapshot+".completed")
-                }
-                return ["ok":allowed,"error":allowed ? "" : L("ui_6b7a96d5703e", "Autorisez les notifications dans Réglages Système → Notifications.")]
+                guard var a=try loadAccount(profile) else {return ["ok":true]}
+                if a.token==nil {try await login(&a,profile:profile)}
+                do {_ = try await request(a,"GET","ugreen/v1/verify/heartbeat")}
+                catch ClientError.expired {try await recover(&a,profile:profile);_ = try await request(a,"GET","ugreen/v1/verify/heartbeat")}
+                return ["ok":true]
             case "testNotification":
                 try await DownloadNotifications.send(id:"ugreen-notification-test",title:"Notification de test",body:"Les notifications de UGREEN NAS Download fonctionnent sur ce Mac.")
                 return ["ok":true]
             case "downloads","monitorDownloads":
-                guard var a=try Vault.read(profile) else {return ["ok":false,"needsSetup":true,"error":L("ui_207aa6d45769", "Configurez votre NAS dans les réglages.")]}
+                guard var a=try loadAccount(profile) else {return ["ok":false,"needsSetup":true,"error":L("ui_207aa6d45769", "Configurez votre NAS dans les réglages.")]}
                 if a.token == nil {try await login(&a,profile:profile)}
                 var rows:[[String:Any]]=[]
                 var page=1;var total=0
@@ -600,6 +636,7 @@ private actor NAS {
                     for event in newDownloadEvents(previous:previous,current:current,knownCompleted:knownCompleted) {
                         pending.append(["id":UUID().uuidString,"title":event["title"] ?? L("ui_38858cd588e0", "Téléchargement"),"name":String((event["name"] as? String ?? L("ui_38858cd588e0", "Téléchargement")).prefix(1024))])
                     }
+                    _ = try budget?.remaining()
                     let completedIDs=Set(completed.compactMap{$0["id"] as? String})
                     UserDefaults.standard.set(Array((knownCompleted ?? []).union(completedIDs)).sorted().suffix(10000).map{$0},forKey:completedKey)
                     // Store only names, IDs and states. No session or torrent URLs.
@@ -618,7 +655,7 @@ private actor NAS {
                 let isFile=m["command"] as? String=="sendTorrent"
                 let file=isFile ? try torrentData(m["data"] as? String ?? "") : nil
                 let value=isFile ? "" : try (m["command"] as? String == "sendDownload" ? downloadLink(m["link"] as? String ?? "") : link(m["link"] as? String ?? ""))
-                guard var a=try Vault.read(profile) else {return ["ok":false,"needsSetup":true,"error":L("ui_ffe11a4deea9", "Configurez votre NAS dans les options de l’extension.") ]}
+                guard var a=try loadAccount(profile) else {return ["ok":false,"needsSetup":true,"error":L("ui_ffe11a4deea9", "Configurez votre NAS dans les options de l’extension.") ]}
                 if a.token == nil {try await login(&a,profile:profile)}
                 else {
                     do {_ = try await request(a,"GET","ugreen/v1/verify/is_login")}
@@ -662,13 +699,14 @@ private actor NAS {
                 }
                 if let labelJob {
                     var jobs=readLabelJobs(a,profile:profile);jobs.append(labelJob);saveLabelJobs(jobs,a,profile:profile)
-                    try? await repairLabels(&a,profile:profile)
+                    // Return acceptance immediately. The bounded maintenance alarm repairs labels.
                 }
                 return ["ok":true,"message":L("ui_ecf3d342b3b1", "Tâche acceptée par Téléchargements du NAS.")+(labelAllowed && label.ext==nil && ((URL(string:value)?.lastPathComponent ?? "") as NSString).pathExtension.isEmpty ? L("ui_8534c1e85d41", " Type non identifié : le nom d’origine sera conservé.") : "")]
 
             default:throw fail(L("ui_ee8668932e6f", "Commande non prise en charge."))
             }
-        } catch ClientError.message(let message) {return ["ok":false,"error":message]}
+        } catch ClientError.loginRejected(let message) {return ["ok":false,"error":message]}
+        catch ClientError.message(let message) {return ["ok":false,"error":message]}
         catch ClientError.expired {return ["ok":false,"error":L("ui_b67e827b8e82", "Session refusée. Vérifiez les identifiants dans les options.")]}
         catch {
             let e=error as NSError
@@ -751,6 +789,7 @@ private actor NAS {
         if let firstError{throw firstError}
     }
     private func request(_ a:Account,_ method:String,_ path:String,body:Data?=nil,contentType:String?=nil,authenticated:Bool=true) async throws -> [String:Any] {
+        let remaining=try budget?.remaining() ?? 12
         let base=try endpoint(a.address)
         guard let relative=URLComponents(string:path),let relativePath=relative.path.removingPercentEncoding else {throw fail(L("ui_32a1a240c4e6", "Chemin API invalide."))}
         var components=URLComponents(url:base.appendingPathComponent(relativePath),resolvingAgainstBaseURL:false)!
@@ -762,7 +801,8 @@ private actor NAS {
         r.setValue("1.20.0",forHTTPHeaderField:"Client-Version");r.setValue("fr-FR",forHTTPHeaderField:"X-Specify-Language")
         if let ct=contentType {r.setValue(ct,forHTTPHeaderField:"Content-Type")}
         if authenticated,let token=a.token {r.setValue(token,forHTTPHeaderField:"X-Ugreen-Token")}
-        let (data,http)=try await Transport(host:base.host!,pin:a.fingerprint).perform(r)
+        let (data,http)=try await performRequest(r,base.host!,a.fingerprint,min(12,remaining))
+        _ = try budget?.remaining()
         if http.statusCode==401 {throw ClientError.expired}
         guard http.statusCode==200,let payload=try JSONSerialization.jsonObject(with:data) as? [String:Any] else {throw fail(L("ui_ab3b50f251b3", "Réponse HTTP NAS inattendue."))}
         let code=payload["code"] as? Int ?? -1
@@ -771,7 +811,9 @@ private actor NAS {
         guard code==200 else {
             var message=String((payload["msg"] as? String ?? "").prefix(180))
             for secret in [a.password,a.token ?? ""] where !secret.isEmpty {message=message.replacingOccurrences(of:secret,with:"[masqué]")}
-            throw fail(L("ui_e7bdf09e336a", "Le NAS refuse {path} (code %d). {message}", code).replacingOccurrences(of: "{path}", with: path).replacingOccurrences(of: "{message}", with: message))
+            let refusal=L("ui_e7bdf09e336a", "Le NAS refuse {path} (code %d). {message}", code).replacingOccurrences(of: "{path}", with: path).replacingOccurrences(of: "{message}", with: message)
+            if !authenticated {throw ClientError.loginRejected(refusal)}
+            throw fail(refusal)
         }
         var result=payload
         if let key=http.value(forHTTPHeaderField:"x-rsa-token") {result["_rsa"]=key}
@@ -793,13 +835,17 @@ private actor NAS {
             }
             guard let token=data["token"] as? String,!token.isEmpty else {throw fail(L("ui_2432f5f3cac4", "Connexion incomplète : validation supplémentaire demandée par le NAS."))}
             a.token=token;a.authType=data["auth_type"] as? String ?? "header"
-            lastFailedLogin[profile]=nil;try Vault.write(a,profile)
-        } catch {lastFailedLogin[profile]=Date();throw error}
+            _ = try budget?.remaining();lastFailedLogin[profile]=nil;try saveAccount(a,profile)
+        } catch ClientError.loginRejected(let message) {
+            lastFailedLogin[profile]=Date();throw ClientError.loginRejected(message)
+        } catch ClientError.expired {
+            lastFailedLogin[profile]=Date();throw ClientError.expired
+        }
     }
     private func recover(_ a:inout Account,profile:String) async throws {
         do {
             let result=try await request(a,"PUT","ugreen/v1/verify/refresh")
-            if let data=result["data"] as? [String:Any],let token=data["token"] as? String,!token.isEmpty {a.token=token;try Vault.write(a,profile);return}
+            if let data=result["data"] as? [String:Any],let token=data["token"] as? String,!token.isEmpty {a.token=token;try saveAccount(a,profile);return}
         } catch ClientError.expired {} catch ClientError.message(_) {} // explicit endpoint refusal can fall back to login
         try await login(&a,profile:profile)
     }

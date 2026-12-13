@@ -153,6 +153,57 @@ import AppKit
   let (binaryResponse,_)=try await pinned.perform(binaryPost)
   let echoed=try JSONSerialization.jsonObject(with:binaryResponse) as! [String:String]
   check(echoed["base64"]==binaryPost.httpBody!.base64EncodedString(),"octets binaires POST transmis sans altération")
+  // Slow or abandoned WebKit requests release their continuation exactly once.
+  let slow=URLRequest(url:URL(string:"https://127.0.0.1:18443/slow")!)
+  var started=ProcessInfo.processInfo.systemUptime
+  do {_ = try await pinned.perform(slow,timeout:0.15);preconditionFailure("requête lente non interrompue")}
+  catch {check((error as NSError).code==NSURLErrorTimedOut,"requête lente : expiration explicite")}
+  check(ProcessInfo.processInfo.systemUptime-started<2,"requête lente : délai borné")
+  let cancelled=Task {try await pinned.perform(slow,timeout:5)}
+  try await Task.sleep(nanoseconds:50_000_000);started=ProcessInfo.processInfo.systemUptime;cancelled.cancel()
+  do {_ = try await cancelled.value;preconditionFailure("annulation ignorée")}
+  catch {check(error is CancellationError,"annulation libère la continuation WebKit")}
+  check(ProcessInfo.processInfo.systemUptime-started<1,"annulation sans attendre le délai réseau")
+  let (afterTimeout,_)=try await pinned.perform(URLRequest(url:url))
+  check(!afterTimeout.isEmpty,"connexion suivante utilisable après expiration et annulation")
+
+  // Session tests use synthetic accounts and a fake transport, never the real Keychain.
+  var account=Account(address:"https://test.invalid",username:"fixture",password:"fixture",fingerprint:"fixture",saveDir:"/test",clientID:"fixture",token:"expired",authType:"header")
+  func apiResponse(_ request:URLRequest,_ payload:[String:Any])throws->(Data,HTTPURLResponse){
+   (try JSONSerialization.data(withJSONObject:payload),HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:[:])!)
+  }
+  var sessionCalls:[String]=[]
+  let renewal=NAS(loadAccount:{_ in account},saveAccount:{value,_ in account=value},performRequest:{request,_,_,_ in
+   let path=request.url!.path;sessionCalls.append(path)
+   if path.hasSuffix("refresh"){return try apiResponse(request,["code":200,"data":["token":"renewed"]])}
+   return try apiResponse(request,["code":request.value(forHTTPHeaderField:"X-Ugreen-Token")=="expired" ? 401:200])
+  })
+  let renewed=await renewal.handle(["command":"heartbeat"],profile:"synthetic")
+  check(renewed["ok"] as? Bool==true && account.token=="renewed","session expirée renouvelée et sauvegardée sans onglet NAS")
+  check(sessionCalls.count==3,"heartbeat repris une seule fois après renouvellement explicite")
+  account.token=nil;var attempts=0
+  let transient=NAS(loadAccount:{_ in account},saveAccount:{_,_ in},performRequest:{_,_,_,_ in attempts+=1;throw URLError(.timedOut)})
+  _ = await transient.handle(["command":"heartbeat"],profile:"synthetic")
+  _ = await transient.handle(["command":"heartbeat"],profile:"synthetic")
+  check(attempts==2,"incident réseau : nouvel essai permis sans blocage de connexion d’une minute")
+  attempts=0
+  let rejected=NAS(loadAccount:{_ in account},saveAccount:{_,_ in},performRequest:{request,_,_,_ in attempts+=1;return try apiResponse(request,["code":403,"msg":"denied"])})
+  _ = await rejected.handle(["command":"heartbeat"],profile:"synthetic")
+  _ = await rejected.handle(["command":"heartbeat"],profile:"synthetic")
+  check(attempts==1,"refus explicite : protection contre les tentatives répétées conservée")
+  account.token="valid"
+  let bounded=NAS(loadAccount:{_ in account},saveAccount:{_,_ in},operationLimit:0.08,performRequest:{request,_,_,_ in
+   if request.url!.path.contains("getList") {
+    try await Task.sleep(nanoseconds:30_000_000)
+    return try apiResponse(request,["code":200,"data":["total":10000,"result":Array(repeating:["id":"fixture","download_file_name":"file.zip","task_status":2],count:50)]])
+   }
+   return try apiResponse(request,["code":200])
+  })
+  started=ProcessInfo.processInfo.systemUptime
+  let timedOut=await bounded.handle(["command":"downloads"],profile:"synthetic")
+  check(timedOut["ok"] as? Bool==false && ProcessInfo.processInfo.systemUptime-started<1,"budget global : plusieurs pages rapides ne bloquent pas indéfiniment")
+  let available=await bounded.handle(["command":"heartbeat"],profile:"synthetic")
+  check(available["ok"] as? Bool==true,"verrou NAS libéré après dépassement du budget global")
   print("Native tests: \(count) passed; aucun compte ni secret réel utilisé")
  }
 }

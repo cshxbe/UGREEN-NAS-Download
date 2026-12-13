@@ -2,9 +2,34 @@
 const APP="com.example.UGREENNASDownload";
 let sending=false;
 const internal=sender=>["popup.html","options.html"].some(p=>sender.url===browser.runtime.getURL(p));
-// Serialize native requests so a monitoring poll cannot reject a user-initiated download.
-let nativeTail=Promise.resolve();
-const native=message=>{const task=nativeTail.then(()=>browser.runtime.sendNativeMessage(APP,message));nativeTail=task.catch(()=>{});return task;};
+// A missing native reply must never poison the queue for the lifetime of Safari.
+// Only pending work is reordered; an in-flight mutation is never repeated.
+const maintenance=new Set(["heartbeat","monitorDownloads","labelDownloads"]);
+const timeoutError=()=>new Error(browser.i18n?.getMessage("ui_eb93e7cae9e6")||"Délai de connexion au NAS dépassé. Vérifiez le réseau et les tâches avant un nouvel envoi.");
+const nativeQueue=[];
+let nativeRunning=false;
+const native=message=>new Promise((resolve,reject)=>{
+ const priority=maintenance.has(message.command)?3:message.command==="downloads"?2:0;
+ const job={message,resolve,reject,priority,expired:false};
+ job.waitTimer=setTimeout(()=>{job.expired=true;reject(timeoutError());},priority>=2?30000:90000);
+ nativeQueue.push(job);drainNative();
+});
+function drainNative(){
+ if(nativeRunning)return;
+ nativeQueue.sort((a,b)=>a.priority-b.priority);
+ let job;do{job=nativeQueue.shift();}while(job?.expired);
+ if(!job)return;
+ clearTimeout(job.waitTimer);nativeRunning=true;
+ const limit=maintenance.has(job.message.command)?40000:job.message.command==="downloads"?35000:job.message.command==="enableNotifications"?120000:90000;
+ let finished=false;
+ const finish=(error,result)=>{
+  if(finished)return;finished=true;clearTimeout(timer);nativeRunning=false;
+  if(error)job.reject(error);else job.resolve(result);
+  drainNative();
+ };
+ const timer=setTimeout(()=>finish(timeoutError()),limit);
+ Promise.resolve().then(()=>browser.runtime.sendNativeMessage(APP,job.message)).then(result=>finish(null,result),error=>finish(error));
+}
 // Keep at most one scheduled request of each kind while the NAS is slow.
 const pendingPolls=new Set();
 async function pollNative(command){
@@ -112,3 +137,5 @@ browser.runtime.onMessage.addListener(async(message,sender)=>{
 });
 
 browser.alarms.get("nas-filenames").then(a=>{if(!a)browser.alarms.create("nas-filenames",{periodInMinutes:0.5});}).catch(()=>{});
+
+browser.alarms.get("nas-session").then(a=>{if(!a)browser.alarms.create("nas-session",{periodInMinutes:10});}).catch(()=>{});
