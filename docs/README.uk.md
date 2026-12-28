@@ -4,7 +4,7 @@
 
 Програма macOS та розширення Safari для надсилання завантажень у програму **Завантаження** NAS UGREEN під номером UGOS Pro, не залишаючи відкритою сторінку NAS.
 
-Джерела та версія DMG: **0.6.2**. Незалежний громадський проект, не пов’язаний з UGREEN або Apple.
+Джерела та версія DMG: GitHub **0.6.3** · DMG **0.6.2**. Незалежний громадський проект, не пов’язаний з UGREEN або Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

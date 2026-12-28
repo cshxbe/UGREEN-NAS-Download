@@ -4,7 +4,7 @@
 
 Une application macOS et une extension Safari pour envoyer des téléchargements à l’application **Téléchargements** d’un NAS UGREEN sous UGOS Pro, sans garder la page du NAS ouverte.
 
-Version des sources et du DMG : **0.6.2**. Projet communautaire indépendant, non affilié à UGREEN ou Apple.
+Sources **0.6.3** · Dernier DMG **0.6.2**. Projet communautaire indépendant, non affilié à UGREEN ou Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

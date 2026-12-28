@@ -4,7 +4,7 @@
 
 Aplikacija macOS i proširenje Safari za slanje preuzimanja u aplikaciju **Preuzimanja** NAS UGREEN-a pod UGOS Pro, bez zadržavanja otvorene stranice NAS.
 
-Izvori i DMG verzija: **0.6.2**. Neovisni projekt zajednice, nije povezan s UGREEN-om ili Appleom.
+Izvori i DMG verzija: GitHub **0.6.3** · DMG **0.6.2**. Neovisni projekt zajednice, nije povezan s UGREEN-om ili Appleom.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

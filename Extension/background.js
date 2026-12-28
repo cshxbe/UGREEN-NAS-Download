@@ -55,7 +55,7 @@ function downloadURL(info){
  return value;
 }
 async function contextFeedback(info,tab,result){
- await browser.storage.local.set({lastContextResult:{ok:result.ok===true,text:result.message||result.error||(browser.i18n?.getMessage("ui_a413ef4f1131")||"Envoi non confirm\u00e9."),date:Date.now()}});
+ await saveStatus({lastContextResult:{ok:result.ok===true,text:result.message||result.error||(browser.i18n?.getMessage("ui_a413ef4f1131")||"Envoi non confirm\u00e9."),date:Date.now()}});
  try{await browser.browserAction.setBadgeText({text:result.ok?"\u2713":"!"});}catch{}
  if(Number.isInteger(tab?.id))try{await browser.tabs.sendMessage(tab.id,{kind:"contextDownloadResult",result},{frameId:info.frameId??0});}catch{}
 }
@@ -71,6 +71,31 @@ browser.contextMenus.onClicked.addListener(async(info,tab)=>{
  }catch(error){await contextFeedback(info,tab,{ok:false,error:error?.message||(browser.i18n?.getMessage("ui_0868c445da94")||"Envoi non confirm\u00e9. V\u00e9rifiez les t\u00e2ches du NAS.")});}
  finally{sending=false;}
 });
+// Polling results are disposable. Never clear preferences on a quota error.
+const statusKeys=["filenameError","notificationError","lastNotificationCheck","lastContextResult"];
+const statusStore=browser.storage.session || browser.storage.local;
+const cleanup=statusStore===browser.storage.local ? Promise.resolve() :
+ browser.storage.local.remove(statusKeys).catch(e=>console.warn("Status migration",e));
+async function saveStatus(values){
+ await cleanup;
+ for(const key of ["filenameError","notificationError"])
+  if(key in values)values[key]=String(values[key]).slice(0,512);
+ if(values.lastContextResult)values.lastContextResult.text=String(values.lastContextResult.text).slice(0,512);
+ try{
+  const prev=await statusStore.get(Object.keys(values));
+  if(Object.keys(values).every(k=>prev[k]===values[k]))return;
+  await statusStore.set(values);
+ }catch(e){
+  if(!/quota/i.test(String(e)))throw e;
+  try{
+   await statusStore.remove(statusKeys);
+   await statusStore.set(values);
+  }catch(retry){
+   if(!/quota/i.test(String(retry)))throw retry;
+   console.warn("Temporary download status unavailable");
+  }
+ }
+}
 async function restoreAlarms(){
  const s=await browser.storage.local.get("downloadNotifications");
  browser.alarms.create("nas-session",{periodInMinutes:10});
@@ -84,13 +109,13 @@ browser.runtime.onStartup.addListener(()=>restoreAlarms());
 // Check on every background-page launch without resetting an existing alarm's schedule.
 (async()=>{const alarm=await browser.alarms.get("nas-downloads");const s=await browser.storage.local.get("downloadNotifications");if(s.downloadNotifications===true&&!alarm)browser.alarms.create("nas-downloads",{periodInMinutes:0.5});})().catch(()=>{});
 browser.alarms.onAlarm.addListener(async alarm=>{
- if(alarm.name==="nas-filenames"&&!sending){const result=await pollNative("labelDownloads").catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_fe514dd7780a")||"Connexion au NAS indisponible pour corriger le nom.")}));if(!result?.busy)await browser.storage.local.set({filenameError:result?.ok?"":result?.error||(browser.i18n?.getMessage("ui_de2d2f9089c7")||"Correction du nom en attente.")});}
+ if(alarm.name==="nas-filenames"&&!sending){const result=await pollNative("labelDownloads").catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_fe514dd7780a")||"Connexion au NAS indisponible pour corriger le nom.")}));if(!result?.busy)await saveStatus({filenameError:result?.ok?"":result?.error||(browser.i18n?.getMessage("ui_de2d2f9089c7")||"Correction du nom en attente.")});}
  if(alarm.name==="nas-session")await pollNative("heartbeat").catch(()=>{});
  if(alarm.name==="nas-downloads"&&!sending){
   const s=await browser.storage.local.get("downloadNotifications");
   if(s.downloadNotifications){
    const result=await pollNative("monitorDownloads").catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_7bcf7edabd48")||"Connexion aux notifications indisponible.")}));
-   if(!result?.busy)await browser.storage.local.set({notificationError:result?.ok?"":result?.error||(browser.i18n?.getMessage("ui_9810a954e3f7")||"Suivi des t\u00e9l\u00e9chargements indisponible."),...(result?.ok?{lastNotificationCheck:Date.now()}:{})});
+   if(!result?.busy)await saveStatus({notificationError:result?.ok?"":result?.error||(browser.i18n?.getMessage("ui_9810a954e3f7")||"Suivi des t\u00e9l\u00e9chargements indisponible."),...(result?.ok?{lastNotificationCheck:Date.now()}:{})});
   }
  }
 });
@@ -102,9 +127,9 @@ browser.runtime.onMessage.addListener(async(message,sender)=>{
   }
   if(message?.kind==="setDownloadNotifications") {
     if(sender.url!==browser.runtime.getURL("options.html")||typeof message.enabled!=="boolean")return;
-    if(!message.enabled){const result=await native({command:"disableNotifications"}).catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_161cd02a787c")||"Modification des notifications impossible.")}));if(!result?.ok)return result||{ok:false,error:(browser.i18n?.getMessage("ui_7eeba48b9b9c")||"Modification non confirmée.")};await browser.storage.local.set({downloadNotifications:false,notificationError:""});await browser.alarms.clear("nas-downloads");return{ok:true};}
+    if(!message.enabled){const result=await native({command:"disableNotifications"}).catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_161cd02a787c")||"Modification des notifications impossible.")}));if(!result?.ok)return result||{ok:false,error:(browser.i18n?.getMessage("ui_7eeba48b9b9c")||"Modification non confirmée.")};await browser.storage.local.set({downloadNotifications:false});await saveStatus({notificationError:"",lastNotificationCheck:null});await browser.alarms.clear("nas-downloads");return{ok:true};}
     const result=await native({command:"enableNotifications"}).catch(()=>({ok:false,error:(browser.i18n?.getMessage("ui_f599ca63f18d")||"Notifications indisponibles.")}));
-    if(result?.ok){await browser.storage.local.set({downloadNotifications:true,notificationError:""});browser.alarms.create("nas-downloads",{periodInMinutes:0.5});await native({command:"monitorDownloads"}).catch(()=>{});}
+    if(result?.ok){await browser.storage.local.set({downloadNotifications:true});await saveStatus({notificationError:"",lastNotificationCheck:null});browser.alarms.create("nas-downloads",{periodInMinutes:0.5});await native({command:"monitorDownloads"}).catch(()=>{});}
     return result;
   }
   if(message?.kind==="listDownloads") {

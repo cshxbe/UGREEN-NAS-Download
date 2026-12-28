@@ -4,7 +4,7 @@
 
 macOS アプリと Safari 拡張機能。NAS ページを開いたままにせず、UGOS Pro にあるNAS UGREEN の **ダウンロード** アプリにダウンロードを送信します。
 
-ソースと DMG バージョン: **0.6.2**。 UGREEN や Apple とは関係のない、独立したコミュニティ プロジェクトです。
+ソースと DMG バージョン: GitHub **0.6.3** · DMG **0.6.2**。 UGREEN や Apple とは関係のない、独立したコミュニティ プロジェクトです。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -27,9 +27,9 @@ $("notify").addEventListener("change",async()=>{
 });
 
 async function refreshNotificationStatus(){
- const [r,s]=await Promise.all([call({command:"notificationStatus"}),browser.storage.local.get(["downloadNotifications","notificationError","lastNotificationCheck"])]);
+ const [r,prefs,s]=await Promise.all([call({command:"notificationStatus"}),browser.storage.local.get("downloadNotifications"),(browser.storage.session||browser.storage.local).get(["notificationError","lastNotificationCheck"])]);
  if(!r?.ok)return;
- $("notification-status").textContent=s.downloadNotifications===true?(!r.authorized||!r.banners?(browser.i18n?.getMessage("ui_cdc531eeb77d")||"Autorisez les bannières de UGREEN NAS Download dans Réglages Système → Notifications."):s.notificationError||(s.lastNotificationCheck?(browser.i18n?.getMessage("ui_aa5f51ab7162")||"Dernière vérification des téléchargements : ")+new Date(s.lastNotificationCheck).toLocaleTimeString(browser.i18n?.getUILanguage()||"fr"):(browser.i18n?.getMessage("ui_bc8a610a15ef")||"La surveillance reprend automatiquement."))):"";
+ $("notification-status").textContent=prefs.downloadNotifications===true?(!r.authorized||!r.banners?(browser.i18n?.getMessage("ui_cdc531eeb77d")||"Autorisez les bannières de UGREEN NAS Download dans Réglages Système → Notifications."):s.notificationError||(s.lastNotificationCheck?(browser.i18n?.getMessage("ui_aa5f51ab7162")||"Dernière vérification des téléchargements : ")+new Date(s.lastNotificationCheck).toLocaleTimeString(browser.i18n?.getUILanguage()||"fr"):(browser.i18n?.getMessage("ui_bc8a610a15ef")||"La surveillance reprend automatiquement."))):"";
 }
 refreshNotificationStatus().catch(()=>{});
 $("test-notification").addEventListener("click",async()=>{

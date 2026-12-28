@@ -4,7 +4,7 @@
 
 一个macOS应用程序和Safari扩展程序，用于将下载内容发送到UGOS Pro下的NASUGREEN的**下载**应用程序，而无需保持NAS页面打开。
 
-来源和 DMG 版本：**0.6.2**。独立社区项目，不隶属于 UGREEN 或 Apple。
+来源和 DMG 版本：GitHub **0.6.3** · DMG **0.6.2**。独立社区项目，不隶属于 UGREEN 或 Apple。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -4,7 +4,7 @@
 
 MacOS-sovellus ja Safari-laajennus, jotka lähettävät latauksia UGOS Pron UGREEN NAS:n **Lataukset**-sovellukseen ilman, että NAS-sivua pidetään auki.
 
-Lähteet ja DMG-versio: **0.6.2**. Itsenäinen yhteisöprojekti, joka ei ole sidoksissa UGREENiin tai Appleen.
+Lähteet ja DMG-versio: GitHub **0.6.3** · DMG **0.6.2**. Itsenäinen yhteisöprojekti, joka ei ole sidoksissa UGREENiin tai Appleen.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

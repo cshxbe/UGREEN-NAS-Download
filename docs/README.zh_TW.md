@@ -4,7 +4,7 @@
 
 macOS 應用程式和 Safari 擴充程序，用於將下載內容傳送至 UGOS Pro 下 UGREEN NAS 的 **下載** 應用程序，而無需保持 NAS 頁面開啟。
 
-來源和 DMG 版本：**0.6.2**。獨立社區項目，不隸屬於 UGREEN 或 Apple。
+來源和 DMG 版本：GitHub **0.6.3** · DMG **0.6.2**。獨立社區項目，不隸屬於 UGREEN 或 Apple。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

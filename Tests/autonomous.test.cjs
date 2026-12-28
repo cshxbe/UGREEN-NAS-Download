@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
-function setup(initial={},reply=()=>({ok:true,message:'accepté'}),timers={setTimeout,clearTimeout}){
+function setup(initial={},reply=()=>({ok:true,message:'accepté'}),timers={setTimeout,clearTimeout},session){
  let handler,installed,startup,alarmHandler,contextHandler;const calls=[],scripts=[],alarms=[],menus=[],feedback=[],state={enabled:true,...initial};
- const browser={scripting:{executeScript:async args=>scripts.push(args)},contextMenus:{removeAll:async()=>{},create:item=>{menus.push(item);return item.id;},onClicked:{addListener:f=>contextHandler=f}},browserAction:{setBadgeText:async()=>{}},tabs:{sendMessage:async(...args)=>feedback.push(args)},runtime:{getURL:p=>'safari-web-extension://TEST/'+p,onMessage:{addListener:f=>handler=f},onInstalled:{addListener:f=>installed=f},onStartup:{addListener:f=>startup=f},openOptionsPage:async()=>calls.push('options'),sendNativeMessage:async(app,payload)=>{calls.push(payload);return reply(payload);}},storage:{local:{get:async()=>state,set:async value=>Object.assign(state,value)}},alarms:{get:async()=>undefined,create:(...a)=>alarms.push(a),clear:async name=>alarms.push(['clear',name]),onAlarm:{addListener:f=>alarmHandler=f}}};
+ const browser={scripting:{executeScript:async args=>scripts.push(args)},contextMenus:{removeAll:async()=>{},create:item=>{menus.push(item);return item.id;},onClicked:{addListener:f=>contextHandler=f}},browserAction:{setBadgeText:async()=>{}},tabs:{sendMessage:async(...args)=>feedback.push(args)},runtime:{getURL:p=>'safari-web-extension://TEST/'+p,onMessage:{addListener:f=>handler=f},onInstalled:{addListener:f=>installed=f},onStartup:{addListener:f=>startup=f},openOptionsPage:async()=>calls.push('options'),sendNativeMessage:async(app,payload)=>{calls.push(payload);return reply(payload);}},storage:{session,local:{remove:async keys=>keys.forEach(k=>delete state[k]),get:async()=>state,set:async value=>Object.assign(state,value)}},alarms:{get:async()=>undefined,create:(...a)=>alarms.push(a),clear:async name=>alarms.push(['clear',name]),onAlarm:{addListener:f=>alarmHandler=f}}};
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../Extension/background.js'),'utf8'),{browser,URL,...timers});
  return{handler,calls,scripts,state,alarms,menus,feedback,context:(info,tab={id:1})=>contextHandler(info,tab),installed:args=>installed(args),startup:()=>startup(),alarm:args=>alarmHandler(args)};
 }
@@ -143,4 +143,20 @@ test('travail expiré dans la file : ne part jamais au NAS',async()=>{
 });
 test('un démarrage à froid restaure aussi le maintien de session',async()=>{
  const h=setup();await tick();assert.ok(h.alarms.some(a=>a[0]==='nas-session'));
+});
+test('quota local : les contrôles utilisent la session et conservent les préférences',async()=>{
+ const data={};
+ const session={get:async()=>data,set:async v=>Object.assign(data,v)};
+ const h=setup({downloadNotifications:true,notificationError:'ancien'},()=>({ok:false,error:'x'.repeat(10000)}),undefined,session);
+ await h.alarm({name:'nas-downloads'});
+ assert.equal(data.notificationError.length,512);
+ assert.deepEqual(h.state,{enabled:true,downloadNotifications:true});
+});
+test('quota de session persistant : un seul nouvel essai, suivi toujours actif',async()=>{
+ let writes=0;
+ const session={get:async()=>({}),set:async()=>{writes++;throw Error('Exceeded storage quota')},remove:async keys=>assert.ok(!keys.includes('enabled'))};
+ const h=setup({downloadNotifications:true},undefined,undefined,session);
+ await h.alarm({name:'nas-downloads'});
+ assert.equal(writes,2);
+ assert.equal(h.state.downloadNotifications,true);
 });

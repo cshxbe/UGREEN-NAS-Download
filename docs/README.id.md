@@ -4,7 +4,7 @@
 
 Aplikasi macOS dan ekstensi Safari untuk mengirim unduhan ke aplikasi **Unduhan** dari UGREEN NAS di bawah UGOS Pro, tanpa membiarkan halaman NAS tetap terbuka.
 
-Sumber dan versi DMG: **0.6.2**. Proyek komunitas independen, tidak berafiliasi dengan UGREEN atau Apple.
+Sumber dan versi DMG: GitHub **0.6.3** · DMG **0.6.2**. Proyek komunitas independen, tidak berafiliasi dengan UGREEN atau Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

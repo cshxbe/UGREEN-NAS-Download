@@ -4,7 +4,7 @@
 
 יישום macOS ותוסף Safari לשליחת הורדות לאפליקציית **הורדות** של NAS UGREEN תחת UGOS Pro, מבלי להשאיר את הדף NAS פתוח.
 
-מקורות וגרסת DMG: **0.6.2**. פרויקט קהילתי עצמאי, לא מזוהה עם UGREEN או אפל.
+מקורות וגרסת DMG: GitHub **0.6.3** · DMG **0.6.2**. פרויקט קהילתי עצמאי, לא מזוהה עם UGREEN או אפל.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -4,7 +4,7 @@
 
 แอป macOS และส่วนขยาย Safari เพื่อส่งการดาวน์โหลดไปยังแอป **ดาวน์โหลด** ของ NAS UGREEN ต่ำกว่า UGOS Pro โดยไม่เปิดหน้า NAS ไว้
 
-แหล่งที่มาและเวอร์ชัน DMG: **0.6.2** โครงการชุมชนอิสระ ไม่เกี่ยวข้องกับ UGREEN หรือ Apple
+แหล่งที่มาและเวอร์ชัน DMG: GitHub **0.6.3** · DMG **0.6.2** โครงการชุมชนอิสระ ไม่เกี่ยวข้องกับ UGREEN หรือ Apple
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

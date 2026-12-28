@@ -4,7 +4,7 @@
 
 En macOS-applikation och en Safari-tillägg för att skicka nedladdningar till applikationen **Nedladdningar** för en UGREEN NAS under UGOS Pro, utan att hålla NAS-sidan öppen.
 
-Källor och DMG-version: **0.6.2**. Oberoende community-projekt, inte anslutet till UGREEN eller Apple.
+Källor och DMG-version: GitHub **0.6.3** · DMG **0.6.2**. Oberoende community-projekt, inte anslutet till UGREEN eller Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

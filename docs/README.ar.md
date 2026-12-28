@@ -4,7 +4,7 @@
 
 تطبيق macOS وامتداد Safari لإرسال التنزيلات إلى تطبيق **التنزيلات** الخاص بـ NAS UGREEN ضمن UGOS Pro، دون إبقاء صفحة NAS مفتوحة.
 
-المصادر وإصدار DMG: **0.6.2**. مشروع مجتمعي مستقل، غير تابع لـ UGREEN أو Apple.
+المصادر وإصدار DMG: GitHub **0.6.3** · DMG **0.6.2**. مشروع مجتمعي مستقل، غير تابع لـ UGREEN أو Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

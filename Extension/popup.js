@@ -65,9 +65,9 @@ document.addEventListener("visibilitychange",()=>{clearTimeout(downloadsTimer);i
 refreshDownloads();
 
 
-browser.storage.local.get("lastContextResult").then(s=>{const r=s.lastContextResult;if(r&&Date.now()-r.date<15*60*1000)status((browser.i18n?.getMessage("ui_3515c16c8e2f")||"Dernier envoi par clic droit : ")+r.text,r.ok?"success":"error");});
+(browser.storage.session||browser.storage.local).get("lastContextResult").then(s=>{const r=s.lastContextResult;if(r&&Date.now()-r.date<15*60*1000)status((browser.i18n?.getMessage("ui_3515c16c8e2f")||"Dernier envoi par clic droit : ")+r.text,r.ok?"success":"error");});
 browser.browserAction.setBadgeText({text:""}).catch(()=>{});
 
 function filenameStatus(value){$("filename-status").textContent=value?(browser.i18n?.getMessage("ui_0f218cb7d56c")||"Nom du fichier à vérifier : ")+value:"";}
-browser.storage.local.get("filenameError").then(s=>filenameStatus(s.filenameError));
+(browser.storage.session||browser.storage.local).get("filenameError").then(s=>filenameStatus(s.filenameError));
 browser.storage.onChanged.addListener(changes=>{if(changes.filenameError)filenameStatus(changes.filenameError.newValue);});

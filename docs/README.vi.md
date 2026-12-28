@@ -4,7 +4,7 @@
 
 Ứng dụng macOS và tiện ích mở rộng Safari để gửi các bản tải xuống tới ứng dụng **Tải xuống** của NAS UGREEN trong UGOS Pro mà không cần mở trang NAS.
 
-Nguồn và phiên bản DMG: **0.6.2**. Dự án cộng đồng độc lập, không liên kết với UGREEN hay Apple.
+Nguồn và phiên bản DMG: GitHub **0.6.3** · DMG **0.6.2**. Dự án cộng đồng độc lập, không liên kết với UGREEN hay Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -4,7 +4,7 @@
 
 Aplikace macOS a rozšíření Safari pro odesílání stažených souborů do aplikace **Downloads** aplikace NAS UGREEN pod UGOS Pro, aniž by byla ponechána otevřená stránka NAS.
 
-Zdroje a verze DMG: **0.6.2**. Nezávislý komunitní projekt, který není spojen s UGREEN nebo Apple.
+Zdroje a verze DMG: GitHub **0.6.3** · DMG **0.6.2**. Nezávislý komunitní projekt, který není spojen s UGREEN nebo Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

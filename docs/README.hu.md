@@ -4,7 +4,7 @@
 
 Egy macOS alkalmazás és egy Safari bővítmény a letöltések elküldéséhez a NAS UGREEN **Letöltések** alkalmazásához a UGOS Pro alatt anélkül, hogy a NAS oldalt nyitva tartaná.
 
-Források és DMG-verzió: **0.6.2**. Független közösségi projekt, nem kapcsolódik az UGREEN-hez vagy az Apple-hez.
+Források és DMG-verzió: GitHub **0.6.3** · DMG **0.6.2**. Független közösségi projekt, nem kapcsolódik az UGREEN-hez vagy az Apple-hez.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -4,7 +4,7 @@
 
 یک برنامه macOS و یک برنامه افزودنی Safari برای ارسال دانلودها به برنامه **دانلودها** یک NAS UGREEN تحت UGOS Pro، بدون باز نگه داشتن صفحه NAS.
 
-منابع و نسخه DMG: **0.6.2**. پروژه اجتماعی مستقل، نه وابسته به UGREEN یا اپل.
+منابع و نسخه DMG: GitHub **0.6.3** · DMG **0.6.2**. پروژه اجتماعی مستقل، نه وابسته به UGREEN یا اپل.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

@@ -4,7 +4,7 @@
 
 O aplicație macOS și o extensie Safari pentru a trimite descărcări către aplicația **Descărcări** a unui UGREEN NAS sub UGOS Pro, fără a menține deschisă pagina NAS.
 
-Surse și versiunea DMG: **0.6.2**. Proiect comunitar independent, neafiliat cu UGREEN sau Apple.
+Surse și versiunea DMG: GitHub **0.6.3** · DMG **0.6.2**. Proiect comunitar independent, neafiliat cu UGREEN sau Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

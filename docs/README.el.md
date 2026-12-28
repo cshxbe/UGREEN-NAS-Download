@@ -4,7 +4,7 @@
 
 Μια εφαρμογή macOS και μια επέκταση Safari για αποστολή λήψεων στην εφαρμογή **Λήψεις** ενός NAS UGREEN κάτω από το UGOS Pro, χωρίς να διατηρείται ανοιχτή η σελίδα NAS.
 
-Πηγές και έκδοση DMG: **0.6.2**. Ανεξάρτητο κοινοτικό έργο, μη συνδεδεμένο με την UGREEN ή την Apple.
+Πηγές και έκδοση DMG: GitHub **0.6.3** · DMG **0.6.2**. Ανεξάρτητο κοινοτικό έργο, μη συνδεδεμένο με την UGREEN ή την Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

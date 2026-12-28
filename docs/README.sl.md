@@ -4,7 +4,7 @@
 
 Aplikacija macOS in razširitev Safari za pošiljanje prenosov v aplikacijo **Prenosi** za NAS UGREEN pod UGOS Pro, ne da bi stran NAS ostala odprta.
 
-Viri in različica DMG: **0.6.2**. Neodvisen projekt skupnosti, ki ni povezan z UGREEN ali Apple.
+Viri in različica DMG: GitHub **0.6.3** · DMG **0.6.2**. Neodvisen projekt skupnosti, ki ni povezan z UGREEN ali Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

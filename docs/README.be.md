@@ -4,7 +4,7 @@
 
 Прыкладанне macOS і пашырэнне Safari для адпраўкі загрузак у дадатак **Спампоўкі** NAS UGREEN пад UGOS Pro, не пакідаючы адкрытай старонку NAS.
 
-Крыніцы і версія DMG: **0.6.2**. Незалежны грамадскі праект, не звязаны з UGREEN або Apple.
+Крыніцы і версія DMG: GitHub **0.6.3** · DMG **0.6.2**. Незалежны грамадскі праект, не звязаны з UGREEN або Apple.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">

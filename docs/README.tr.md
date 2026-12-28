@@ -4,7 +4,7 @@
 
 NAS sayfasını açık tutmadan indirilenleri UGOS Pro altındaki UGREEN NAS'ın **İndirilenler** uygulamasına göndermek için bir macOS uygulaması ve Safari uzantısı.
 
-Kaynaklar ve DMG sürümü: **0.6.2**. UGREEN veya Apple'a bağlı olmayan bağımsız topluluk projesi.
+Kaynaklar ve DMG sürümü: GitHub **0.6.3** · DMG **0.6.2**. UGREEN veya Apple'a bağlı olmayan bağımsız topluluk projesi.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../Extension/icon-dark-128.png">
